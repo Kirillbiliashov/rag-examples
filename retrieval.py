@@ -76,10 +76,12 @@ class PineconeRetrievalPipeline:
         self,
         vector_store: PineconeVectorStore,
         retriever: PineconeRetriever,
+        embed_model: MultiModalEmbedding,
         llm: LLM,
     ) -> None:
         self.vector_store = vector_store
         self.retriever = retriever
+        self.embed_model = embed_model
         self.llm = llm
         
     @classmethod
@@ -112,8 +114,8 @@ class PineconeRetrievalPipeline:
         similarity_top_k: int = 2,
         query_mode: str = "default",
     ) -> "PineconeRetrievalPipeline":
-        # we assume the index is already prefilled with data
-        pinecone_index = cls._initialize_pinecone_index(pc, delete_existing=False)
+        # wipe and recreate the index so every run starts from a clean slate
+        pinecone_index = cls._initialize_pinecone_index(pc, delete_existing=True)
         vector_store = PineconeVectorStore(pinecone_index=pinecone_index)
         retriever = PineconeRetriever(
             vector_store,
@@ -121,7 +123,24 @@ class PineconeRetrievalPipeline:
             query_mode=query_mode,
             similarity_top_k=similarity_top_k,
         )
-        return cls(vector_store=vector_store, retriever=retriever, llm=llm)
+        return cls(
+            vector_store=vector_store,
+            retriever=retriever,
+            embed_model=embed_model,
+            llm=llm,
+        )
+
+    def ingest(self, file_path: str, chunk_size: int = 1024) -> None:
+        """Load a PDF, split it into nodes, embed them, and write to Pinecone."""
+        loader = PyMuPDFReader()
+        documents = loader.load(file_path=file_path)
+        splitter = SentenceSplitter(chunk_size=chunk_size)
+        nodes = splitter.get_nodes_from_documents(documents)
+        for node in nodes:
+            node.embedding = self.embed_model.get_text_embedding(
+                node.get_content(metadata_mode="all")
+            )
+        self.vector_store.add(nodes)
 
     def query_with_engine(self, query_str: str) -> str:
         query_engine = RetrieverQueryEngine.from_args(self.retriever, llm=self.llm)
@@ -137,7 +156,10 @@ class PineconeRetrievalPipeline:
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Retrieve from an already-populated Pinecone index."
+        description="Ingest a PDF into Pinecone and retrieve against it."
+    )
+    parser.add_argument(
+        "--file-path", required=True, help="Path to the PDF file to ingest."
     )
     parser.add_argument(
         "--query", required=True, help="Query string to retrieve against."
@@ -163,6 +185,7 @@ async def main():
         embed_model=embed_model,
         llm=llm,
     )
+    pipeline.ingest(args.file_path)
 
     nodes = pipeline.retrieve_nodes(args.query)
     for n in nodes:

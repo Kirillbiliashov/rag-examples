@@ -212,7 +212,7 @@ class ResponseSynthesisPipeline:
         chunk_size: int = 1024,
         similarity_top_k: int = 6,
     ) -> "ResponseSynthesisPipeline":
-        pinecone_index = cls._initialize_pinecone_index(pc, delete_existing=False)
+        pinecone_index = cls._initialize_pinecone_index(pc, delete_existing=True)
         vector_store = PineconeVectorStore(pinecone_index=pinecone_index)
         splitter = SentenceSplitter(chunk_size=chunk_size)
         storage_context = StorageContext.from_defaults(vector_store=vector_store)
