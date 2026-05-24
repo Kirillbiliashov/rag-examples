@@ -12,8 +12,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from pinecone import Pinecone
-from utils import initialize_index
+from pinecone import Pinecone, ServerlessSpec
 
 from llama_index.core import PromptTemplate, StorageContext, VectorStoreIndex
 from llama_index.core.embeddings.multi_modal_base import MultiModalEmbedding
@@ -173,6 +172,9 @@ class TreeSummarizeQueryEngine(QueryEngine):
 class ResponseSynthesisPipeline:
     """Index a PDF into Pinecone and build query engines over it."""
 
+    INDEX_NAME = "llamaindex-rag-fs"
+    EMBEDDING_DIMENSION = 384
+
     def __init__(
         self,
         retriever: BaseRetriever,
@@ -184,6 +186,23 @@ class ResponseSynthesisPipeline:
         self.refine_prompt = refine_prompt
 
     @classmethod
+    def _initialize_pinecone_index(cls, pc: Pinecone, delete_existing: bool = False):
+        if not delete_existing:
+            return pc.Index(cls.INDEX_NAME)
+
+        pc.delete_index(cls.INDEX_NAME)
+
+        if cls.INDEX_NAME not in pc.list_indexes().names():
+            pc.create_index(
+                cls.INDEX_NAME,
+                dimension=cls.EMBEDDING_DIMENSION,
+                metric="euclidean",
+                spec=ServerlessSpec(cloud="aws", region="us-east-1"),
+            )
+
+        return pc.Index(cls.INDEX_NAME)
+
+    @classmethod
     def from_pinecone(
         cls,
         pc: Pinecone,
@@ -193,7 +212,7 @@ class ResponseSynthesisPipeline:
         chunk_size: int = 1024,
         similarity_top_k: int = 6,
     ) -> "ResponseSynthesisPipeline":
-        pinecone_index = initialize_index(pc, dimension=384, delete_existing=False)
+        pinecone_index = cls._initialize_pinecone_index(pc, delete_existing=False)
         vector_store = PineconeVectorStore(pinecone_index=pinecone_index)
         splitter = SentenceSplitter(chunk_size=chunk_size)
         storage_context = StorageContext.from_defaults(vector_store=vector_store)

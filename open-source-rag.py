@@ -9,7 +9,6 @@ from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.llms.llama_cpp import LlamaCPP
 from pinecone import Pinecone, ServerlessSpec
 from llama_index.vector_stores.pinecone import PineconeVectorStore
-from utils import initialize_index, parse_doc_into_nodes
 from llama_index.core.vector_stores import VectorStoreQuery
 
 from llama_index.core import QueryBundle, VectorStoreIndex

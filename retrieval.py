@@ -7,7 +7,6 @@ import os
 from typing import Any, List, Optional
 
 from pinecone import Pinecone, ServerlessSpec
-from utils import initialize_index
 from llama_index.vector_stores.pinecone import PineconeVectorStore
 
 from llama_index.readers.file import PyMuPDFReader
@@ -138,7 +137,7 @@ class PineconeRetrievalPipeline:
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Index a PDF into Pinecone and retrieve against it."
+        description="Retrieve from an already-populated Pinecone index."
     )
     parser.add_argument(
         "--query", required=True, help="Query string to retrieve against."
